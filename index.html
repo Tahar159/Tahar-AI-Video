@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tahar Video Studio</title>
+<style>
+  :root{
+    --bg:#0f1014; --panel:#17181d; --panel2:#1f2027; --line:#2c2e36;
+    --text:#e8e8ec; --muted:#9a9ca8; --accent:#8b5cf6; --accent2:#ec4899;
+    --ok:#10b981; --warn:#f59e0b; --err:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.5}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:18px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .pill.ok{color:var(--ok);border-color:rgba(16,185,129,.4)}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:8px 14px}
+  button:hover{border-color:#4a4d58}
+  button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;font-weight:600;padding:12px 18px;font-size:16px}
+  button.primary:disabled{opacity:.5;cursor:not-allowed}
+  button.small{padding:5px 10px;font-size:13px}
+  button.danger{color:#fca5a5}
+  main{max-width:1100px;margin:0 auto;padding:22px;display:grid;grid-template-columns:400px 1fr;gap:22px}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  h2{margin:0 0 12px;font-size:16px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px}
+  textarea,input[type=text],input[type=password],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+  textarea:focus,input:focus,select:focus{outline:none;border-color:var(--accent)}
+  textarea{resize:vertical;min-height:110px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+  details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:14px}
+  .status{margin-top:12px;font-size:13px;min-height:20px}
+  .status.err{color:#fca5a5}.status.ok{color:#6ee7b7}.status.busy{color:#fcd34d}
+  .ideas{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .ideas button{font-size:12px;padding:4px 9px;border-radius:99px}
+  .list{display:flex;flex-direction:column;gap:14px}
+  .item{background:var(--panel2);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .item video{width:100%;display:block;background:#000;max-height:480px}
+  .item .meta{padding:12px 14px}
+  .item .prompt{font-size:14px;margin-bottom:6px;word-break:break-word}
+  .item .sub{font-size:12px;color:var(--muted)}
+  .item .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-right:6px}
+  .b-run{background:rgba(245,158,11,.15);color:#fcd34d}
+  .b-ok{background:rgba(16,185,129,.15);color:#6ee7b7}
+  .b-err{background:rgba(239,68,68,.15);color:#fca5a5}
+  .placeholder{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b0c0f;color:var(--muted);font-size:13px}
+  .spinner{width:34px;height:34px;border:3px solid #333;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .empty{color:var(--muted);text-align:center;padding:40px 10px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+  .modal.show{display:flex}
+  .modal .card{width:100%;max-width:480px}
+  a{color:#c4b5fd}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><div class="logo">🎬</div> Tahar Video Studio <span id="keyPill" class="pill">No API key</span></div>
+  <button id="openSettings">⚙️ Settings</button>
+</header>
+
+<main>
+  <!-- LEFT: create -->
+  <section class="card">
+    <h2>Create a video</h2>
+
+    <label for="prompt">Describe your video</label>
+    <textarea id="prompt" placeholder="Example: A small cat running across a moonlit rooftop, cinematic, slow camera follow"></textarea>
+    <div class="ideas" id="ideas"></div>
+
+    <label for="model">Model</label>
+    <select id="model"></select>
+    <div class="hint" id="modelHint"></div>
+
+    <div class="row">
+      <div>
+        <label for="ratio">Shape</label>
+        <select id="ratio"></select>
+      </div>
+      <div>
+        <label for="quality">Quality</label>
+        <select id="quality"></select>
+      </div>
+    </div>
+
+    <label for="duration">Length: <span id="durationLabel">5</span> seconds</label>
+    <input type="range" id="duration" min="2" max="15" value="5" style="width:100%">
+    <div class="hint">Longer and higher-quality videos cost more.</div>
+
+    <label class="check"><input type="checkbox" id="extend" checked> Improve my description automatically</label>
+
+    <details>
+      <summary>More options</summary>
+      <label for="negative">Things to avoid (optional)</label>
+      <input type="text" id="negative" placeholder="Example: blurry, text, watermark">
+      <label class="check" id="multiShotWrap"><input type="checkbox" id="multiShot"> Multiple camera shots (wan2.6 only)</label>
+      <label class="check"><input type="checkbox" id="watermark"> Add "AI生成" watermark</label>
+      <label for="seed">Seed (optional number, to repeat a result)</label>
+      <input type="text" id="seed" placeholder="Leave empty for random">
+    </details>
+
+    <div style="margin-top:18px"><button class="primary" id="generateBtn" style="width:100%">🎬 Generate video</button></div>
+    <div class="status" id="status"></div>
+    <div class="hint">A video usually takes 1–5 minutes. You can close this page; it continues when you come back (within 24 hours).</div>
+  </section>
+
+  <!-- RIGHT: results -->
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:0">My videos</h2>
+      <button class="small danger" id="clearAll">Clear list</button>
+    </div>
+    <div class="hint" style="margin-bottom:12px">⚠️ Aliyun deletes each video link after 24 hours. Download the ones you want to keep.</div>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+
+<!-- SETTINGS -->
+<div class="modal" id="settingsModal">
+  <div class="card">
+    <h2>Settings</h2>
+
+    <label for="apiKey">Aliyun Model Studio (百炼) API key</label>
+    <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <label class="check"><input type="checkbox" id="showKey"> Show key</label>
+    <div class="hint">Saved only in this browser on this device. It is never put in the code or on GitHub.
+      Get a key at <a href="https://bailian.console.aliyun.com/?tab=model#/api-key" target="_blank" rel="noopener">bailian.console.aliyun.com</a>.</div>
+
+    <label for="region">Region of your API key</label>
+    <select id="region">
+      <option value="https://dashscope.aliyuncs.com">China (Beijing) — most common</option>
+      <option value="https://dashscope-intl.aliyuncs.com">Singapore (international)</option>
+    </select>
+
+    <details>
+      <summary>Advanced (only if videos fail to start)</summary>
+      <label class="check"><input type="checkbox" id="useRelay"> Send requests through a relay</label>
+      <div class="hint">Only needed if the browser blocks direct calls to Aliyun. A relay is a third-party service that can see your API key, so use it only for testing.</div>
+      <label for="relayUrl">Relay address</label>
+      <input type="text" id="relayUrl" placeholder="https://corsproxy.io/?url=">
+      <label for="customBase">Custom API address (optional)</label>
+      <input type="text" id="customBase" placeholder="https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com">
+    </details>
+
+    <div class="status" id="settingsStatus"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
+      <button id="closeSettings">Cancel</button>
+      <button class="primary" id="saveSettings" style="font-size:14px;padding:9px 16px">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Model catalogue (from Aliyun Model Studio docs) ----------
+  const SIZES = {
+    "480P":  {"16:9":"832*480","9:16":"480*832","1:1":"624*624"},
+    "720P":  {"16:9":"1280*720","9:16":"720*1280","1:1":"960*960","4:3":"1088*832","3:4":"832*1088"},
+    "1080P": {"16:9":"1920*1080","9:16":"1080*1920","1:1":"1440*1440","4:3":"1632*1248","3:4":"1248*1632"}
+  };
+  const MODELS = [
+    { id:"wan2.7-t2v", name:"Wan 2.7 — newest, with sound", protocol:"new",
+      qualities:["720P","1080P"], durations:{min:2,max:15}, multiShot:false,
+      hint:"Best quality. Adds matching music/sound automatically." },
+    { id:"wan2.6-t2v", name:"Wan 2.6 — with sound, multi-shot", protocol:"legacy",
+      qualities:["720P","1080P"], durations:{min:2,max:15}, multiShot:true,
+      hint:"Adds sound automatically. Can make multi-shot stories." },
+    { id:"wan2.5-t2v-preview", name:"Wan 2.5 — with sound", protocol:"legacy",
+      qualities:["480P","720P","1080P"], durations:{fixed:[5,10]}, multiShot:false,
+      hint:"5 or 10 seconds. Adds sound automatically." },
+    { id:"wan2.2-t2v-plus", name:"Wan 2.2 Plus — silent", protocol:"legacy",
+      qualities:["480P","1080P"], durations:{fixed:[5]}, multiShot:false,
+      hint:"Silent video, always 5 seconds." },
+    { id:"wanx2.1-t2v-turbo", name:"Wan 2.1 Turbo — fast & cheaper, silent", protocol:"legacy",
+      qualities:["480P","720P"], durations:{fixed:[5]}, multiShot:false,
+      hint:"Good for quick tests. Silent, always 5 seconds." }
+  ];
+  const IDEAS = [
+    "A golden retriever puppy running on a beach at sunset, slow motion, cinematic",
+    "Aerial drone shot over misty green mountains at sunrise",
+    "A cup of coffee with steam rising, cozy cafe, rain on the window",
+    "Futuristic city at night with neon lights and flying cars, camera slowly moving forward"
+  ];
+
+  // ---------- Storage ----------
+  const LS = {
+    get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } },
+    set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} },
+    del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  };
+  const K = { key:"tvs_api_key", region:"tvs_region", relay:"tvs_use_relay", relayUrl:"tvs_relay_url",
+              base:"tvs_custom_base", jobs:"tvs_jobs", model:"tvs_model" };
+  const DEFAULT_RELAY = "https://corsproxy.io/?url=";
+
+  function loadJobs(){ try{ return JSON.parse(LS.get(K.jobs, "[]")) || []; }catch(e){ return []; } }
+  function saveJobs(){ LS.set(K.jobs, JSON.stringify(jobs)); }
+  let jobs = loadJobs();
+
+  // ---------- DOM ----------
+  const $ = id => document.getElementById(id);
+  const el = {
+    prompt:$("prompt"), ideas:$("ideas"), model:$("model"), modelHint:$("modelHint"),
+    ratio:$("ratio"), quality:$("quality"), duration:$("duration"), durationLabel:$("durationLabel"),
+    extend:$("extend"), negative:$("negative"), multiShot:$("multiShot"), multiShotWrap:$("multiShotWrap"),
+    watermark:$("watermark"), seed:$("seed"), generate:$("generateBtn"), status:$("status"),
+    list:$("list"), clearAll:$("clearAll"), keyPill:$("keyPill"),
+    modal:$("settingsModal"), open:$("openSettings"), close:$("closeSettings"), save:$("saveSettings"),
+    apiKey:$("apiKey"), showKey:$("showKey"), region:$("region"), useRelay:$("useRelay"),
+    relayUrl:$("relayUrl"), customBase:$("customBase"), settingsStatus:$("settingsStatus")
+  };
+
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function setStatus(text, kind){ el.status.textContent = text || ""; el.status.className = "status " + (kind || ""); }
+
+  // ---------- Settings ----------
+  function apiKey(){ return LS.get(K.key, ""); }
+  function baseUrl(){
+    const custom = (LS.get(K.base, "") || "").trim().replace(/\/+$/,"");
+    return custom || LS.get(K.region, "https://dashscope.aliyuncs.com");
+  }
+  function updateKeyPill(){
+    const has = !!apiKey();
+    el.keyPill.textContent = has ? "API key saved" : "No API key";
+    el.keyPill.className = "pill" + (has ? " ok" : "");
+  }
+  function openSettings(){
+    el.apiKey.value = apiKey(); el.apiKey.type = "password"; el.showKey.checked = false;
+    el.region.value = LS.get(K.region, "https://dashscope.aliyuncs.com");
+    el.useRelay.checked = LS.get(K.relay, "0") === "1";
+    el.relayUrl.value = LS.get(K.relayUrl, DEFAULT_RELAY);
+    el.customBase.value = LS.get(K.base, "");
+    el.settingsStatus.textContent = "";
+    el.modal.classList.add("show");
+  }
+  el.open.onclick = openSettings;
+  el.close.onclick = () => el.modal.classList.remove("show");
+  el.modal.addEventListener("click", e => { if (e.target === el.modal) el.modal.classList.remove("show"); });
+  el.showKey.onchange = () => { el.apiKey.type = el.showKey.checked ? "text" : "password"; };
+  el.save.onclick = () => {
+    const k = el.apiKey.value.trim();
+    if (k && !k.startsWith("sk-")) {
+      el.settingsStatus.textContent = "That doesn't look like an Aliyun key (it should start with sk-).";
+      el.settingsStatus.className = "status err"; return;
+    }
+    if (k) LS.set(K.key, k); else LS.del(K.key);
+    LS.set(K.region, el.region.value);
+    LS.set(K.relay, el.useRelay.checked ? "1" : "0");
+    LS.set(K.relayUrl, el.relayUrl.value.trim() || DEFAULT_RELAY);
+    LS.set(K.base, el.customBase.value.trim());
+    updateKeyPill();
+    el.modal.classList.remove("show");
+    setStatus(k ? "Settings saved. You're ready to make a video." : "Settings saved (no API key yet).", k ? "ok" : "");
+  };
+
+  // ---------- Form ----------
+  function currentModel(){ return MODELS.find(m => m.id === el.model.value) || MODELS[0]; }
+  function fillModels(){
+    el.model.innerHTML = MODELS.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join("");
+    const saved = LS.get(K.model, "");
+    if (MODELS.some(m => m.id === saved)) el.model.value = saved;
+  }
+  function refreshOptions(){
+    const m = currentModel();
+    el.modelHint.textContent = m.hint;
+    // quality
+    const prevQ = el.quality.value;
+    el.quality.innerHTML = m.qualities.map(q => `<option value="${q}">${q}</option>`).join("");
+    el.quality.value = m.qualities.includes(prevQ) ? prevQ : (m.qualities.includes("720P") ? "720P" : m.qualities[0]);
+    refreshRatios();
+    // duration
+    if (m.durations.fixed) {
+      const f = m.durations.fixed;
+      el.duration.min = Math.min(...f); el.duration.max = Math.max(...f);
+      el.duration.step = f.length > 1 ? (f[1] - f[0]) : 1;
+      el.duration.disabled = f.length === 1;
+      if (!f.includes(+el.duration.value)) el.duration.value = f[0];
+    } else {
+      el.duration.min = m.durations.min; el.duration.max = m.durations.max; el.duration.step = 1;
+      el.duration.disabled = false;
+    }
+    el.durationLabel.textContent = el.duration.value;
+    el.multiShotWrap.style.display = m.multiShot ? "flex" : "none";
+  }
+  function refreshRatios(){
+    const prevR = el.ratio.value || "16:9";
+    const names = {"16:9":"Wide 16:9 (YouTube)","9:16":"Tall 9:16 (TikTok/抖音)","1:1":"Square 1:1","4:3":"Classic 4:3","3:4":"Portrait 3:4"};
+    const ratios = Object.keys(SIZES[el.quality.value] || SIZES["720P"]);
+    el.ratio.innerHTML = ratios.map(r => `<option value="${r}">${names[r]}</option>`).join("");
+    el.ratio.value = ratios.includes(prevR) ? prevR : "16:9";
+  }
+  el.model.onchange = () => { LS.set(K.model, el.model.value); refreshOptions(); };
+  el.quality.onchange = refreshRatios;
+  el.duration.oninput = () => { el.durationLabel.textContent = el.duration.value; };
+  el.ideas.innerHTML = IDEAS.map((t,i) => `<button type="button" data-i="${i}">💡 ${esc(t.split(",")[0])}</button>`).join("");
+  el.ideas.onclick = e => { const b = e.target.closest("button"); if (b) el.prompt.value = IDEAS[+b.dataset.i]; };
+
+  function buildBody(){
+    const m = currentModel();
+    const prompt = el.prompt.value.trim();
+    const input = { prompt };
+    const neg = el.negative.value.trim();
+    if (neg) input.negative_prompt = neg;
+    const p = { prompt_extend: el.extend.checked, watermark: el.watermark.checked };
+    const dur = parseInt(el.duration.value, 10);
+    if (m.protocol === "new") {
+      p.resolution = el.quality.value;
+      p.ratio = el.ratio.value;
+      p.duration = dur;
+    } else {
+      p.size = SIZES[el.quality.value][el.ratio.value];
+      if (!(m.durations.fixed && m.durations.fixed.length === 1)) p.duration = dur;
+      if (m.multiShot && el.multiShot.checked) { p.shot_type = "multi"; p.prompt_extend = true; }
+    }
+    const seed = el.seed.value.trim();
+    if (/^\d+$/.test(seed)) p.seed = parseInt(seed, 10);
+    return { model: m.id, input, parameters: p };
+  }
+
+  // ---------- Network ----------
+  function wrapUrl(url){
+    if (LS.get(K.relay, "0") !== "1") return url;
+    return LS.get(K.relayUrl, DEFAULT_RELAY) + encodeURIComponent(url);
+  }
+  async function api(path, opts){
+    const url = baseUrl() + path;
+    let res;
+    try {
+      res = await fetch(wrapUrl(url), opts);
+    } catch (e) {
+      const err = new Error("BLOCKED");
+      err.blocked = true; throw err;
+    }
+    const text = await res.text();
+    let data = null; try { data = JSON.parse(text); } catch (e) {}
+    if (!res.ok) {
+      const code = data && (data.code || (data.output && data.output.code));
+      const msg = data && (data.message || (data.output && data.output.message));
+      const err = new Error(friendlyError(res.status, code, msg || text.slice(0,200)));
+      err.status = res.status; throw err;
+    }
+    return data || {};
+  }
+  function friendlyError(status, code, msg){
+    const c = String(code || "");
+    if (status === 401 || /InvalidApiKey/i.test(c)) return "Your API key was rejected. Open Settings and check the key, and that the region matches your key.";
+    if (/Arrearage|InsufficientBalance|Overdue/i.test(c)) return "Your Aliyun account has no balance for this. Top up in the Aliyun console, then try again.";
+    if (/AccessDenied|Model.*(NotFound|Access)|not.*(open|activat)/i.test(c + " " + msg)) return "This model isn't enabled for your account or region. Try another model, or enable it in the Model Studio (百炼) console. (" + (msg || c) + ")";
+    if (status === 429 || /Throttl|RateQuota/i.test(c)) return "Too many requests right now. Wait a minute and try again.";
+    if (/DataInspection/i.test(c)) return "Aliyun's content filter blocked this description. Try rewording it.";
+    return "Aliyun returned an error" + (c ? " (" + c + ")" : "") + ": " + (msg || ("HTTP " + status));
+  }
+  const BLOCKED_MSG = "The browser couldn't reach Aliyun directly (it may be blocking the request). Open Settings → Advanced and tick \"Send requests through a relay\", then try again — or tell your helper so they can set up a private relay.";
+
+  // ---------- Generate ----------
+  el.generate.onclick = async () => {
+    if (!apiKey()) { setStatus("Please add your API key first.", "err"); openSettings(); return; }
+    const prompt = el.prompt.value.trim();
+    if (!prompt) { setStatus("Please describe the video you want.", "err"); el.prompt.focus(); return; }
+    const body = buildBody();
+    el.generate.disabled = true;
+    setStatus("Sending your request to Aliyun…", "busy");
+    try {
+      const data = await api("/api/v1/services/aigc/video-generation/video-synthesis", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + apiKey(), "Content-Type": "application/json", "X-DashScope-Async": "enable" },
+        body: JSON.stringify(body)
+      });
+      const taskId = data.output && data.output.task_id;
+      if (!taskId) throw new Error("Aliyun did not return a task ID: " + JSON.stringify(data).slice(0,200));
+      const p = body.parameters;
+      jobs.unshift({
+        id: taskId, prompt, model: body.model, status: "PENDING", created: Date.now(),
+        info: (p.resolution || p.size || "") + (p.ratio ? " · " + p.ratio : "") + " · " + (p.duration || 5) + "s",
+        url: null, error: null
+      });
+      saveJobs(); render();
+      setStatus("Started! Your video is being made — it appears on the right when ready.", "ok");
+      poll(taskId);
+    } catch (e) {
+      setStatus(e.blocked ? BLOCKED_MSG : e.message, "err");
+    } finally {
+      el.generate.disabled = false;
+    }
+  };
+
+  // ---------- Polling ----------
+  const polling = new Set();
+  async function poll(taskId){
+    if (polling.has(taskId)) return;
+    polling.add(taskId);
+    let failures = 0;
+    while (true) {
+      const job = jobs.find(j => j.id === taskId);
+      if (!job) break;
+      if (Date.now() - job.created > 24*3600*1000) { job.status = "FAILED"; job.error = "Expired (older than 24 hours)."; saveJobs(); render(); break; }
+      try {
+        const data = await api("/api/v1/tasks/" + encodeURIComponent(taskId), {
+          method: "GET", headers: { "Authorization": "Bearer " + apiKey() }
+        });
+        failures = 0;
+        const out = data.output || {};
+        const st = out.task_status || "UNKNOWN";
+        if (st === "SUCCEEDED") {
+          job.status = "SUCCEEDED"; job.url = out.video_url; job.finished = Date.now();
+          saveJobs(); render(); break;
+        }
+        if (st === "FAILED" || st === "CANCELED" || st === "UNKNOWN") {
+          job.status = "FAILED"; job.error = out.message || out.code || ("Task " + st);
+          saveJobs(); render(); break;
+        }
+        if (job.status !== st) { job.status = st; saveJobs(); render(); }
+      } catch (e) {
+        failures++;
+        if (failures >= 5) { job.status = "FAILED"; job.error = e.blocked ? BLOCKED_MSG : e.message; saveJobs(); render(); break; }
+      }
+      await new Promise(r => setTimeout(r, 10000));
+    }
+    polling.delete(taskId);
+  }
+
+  // ---------- Render ----------
+  function timeAgo(t){
+    const s = Math.floor((Date.now() - t)/1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s/60) + " min ago";
+    return Math.floor(s/3600) + " h ago";
+  }
+  function hoursLeft(t){ return Math.max(0, Math.round((t + 24*3600*1000 - Date.now())/3600000)); }
+
+  function render(){
+    if (!jobs.length) { el.list.innerHTML = `<div class="empty">No videos yet.<br>Describe one on the left and press <b>Generate video</b>.</div>`; return; }
+    el.list.innerHTML = jobs.map(j => {
+      let media, badge;
+      if (j.status === "SUCCEEDED" && j.url) {
+        badge = `<span class="badge b-ok">READY</span>`;
+        media = `<video controls playsinline preload="metadata" src="${esc(j.url)}"></video>`;
+      } else if (j.status === "FAILED") {
+        badge = `<span class="badge b-err">FAILED</span>`;
+        media = `<div class="placeholder">❌ ${esc(j.error || "Something went wrong")}</div>`;
+      } else {
+        badge = `<span class="badge b-run">${j.status === "RUNNING" ? "MAKING…" : "WAITING…"}</span>`;
+        media = `<div class="placeholder"><div class="spinner"></div>Making your video… usually 1–5 minutes</div>`;
+      }
+      const actions = [];
+      if (j.status === "SUCCEEDED" && j.url) {
+        actions.push(`<button class="small" data-act="download" data-id="${esc(j.id)}">⬇️ Download</button>`);
+        actions.push(`<button class="small" data-act="open" data-id="${esc(j.id)}">↗ Open</button>`);
+      }
+      actions.push(`<button class="small" data-act="reuse" data-id="${esc(j.id)}">✏️ Use this description</button>`);
+      actions.push(`<button class="small danger" data-act="delete" data-id="${esc(j.id)}">🗑 Remove</button>`);
+      const expiry = (j.status === "SUCCEEDED") ? ` · link expires in ~${hoursLeft(j.finished || j.created)} h` : "";
+      return `<div class="item">${media}<div class="meta">
+        <div class="prompt">${badge}${esc(j.prompt)}</div>
+        <div class="sub">${esc(j.model)} · ${esc(j.info)} · ${timeAgo(j.created)}${expiry}</div>
+        <div class="actions">${actions.join("")}</div></div></div>`;
+    }).join("");
+  }
+
+  el.list.onclick = async e => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    const j = jobs.find(x => x.id === b.dataset.id); if (!j) return;
+    const act = b.dataset.act;
+    if (act === "open") window.open(j.url, "_blank", "noopener");
+    if (act === "reuse") { el.prompt.value = j.prompt; el.prompt.focus(); window.scrollTo({top:0,behavior:"smooth"}); }
+    if (act === "delete") { if (confirm("Remove this video from the list?")) { jobs = jobs.filter(x => x !== j); saveJobs(); render(); } }
+    if (act === "download") {
+      const old = b.textContent; b.textContent = "Downloading…"; b.disabled = true;
+      try {
+        const r = await fetch(j.url); if (!r.ok) throw new Error();
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "tahar-video-" + new Date(j.created).toISOString().slice(0,19).replace(/[:T]/g,"-") + ".mp4";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        b.textContent = "✅ Saved";
+      } catch (err) {
+        // Direct download blocked: open the video so it can be saved from there
+        window.open(j.url, "_blank", "noopener");
+        b.textContent = "Opened — right-click → Save video";
+      }
+      setTimeout(() => { b.textContent = old; b.disabled = false; }, 4000);
+    }
+  };
+  el.clearAll.onclick = () => { if (jobs.length && confirm("Remove all videos from the list? (Download any you want first.)")) { jobs = []; saveJobs(); render(); } };
+
+  // ---------- Start ----------
+  fillModels(); refreshOptions(); updateKeyPill(); render();
+  jobs.filter(j => j.status !== "SUCCEEDED" && j.status !== "FAILED").forEach(j => poll(j.id));
+  if (!apiKey()) setTimeout(openSettings, 400);
+})();
+</script>
+</body>
+</html>
