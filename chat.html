@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tahar AI Call</title>
+<style>
+  :root{
+    --bg:#0f1014; --panel:#17181d; --panel2:#1f2027; --line:#2c2e36;
+    --text:#e8e8ec; --muted:#9a9ca8; --accent:#8b5cf6; --accent2:#ec4899;
+    --ok:#10b981; --warn:#f59e0b; --err:#ef4444;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.5;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:18px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-weight:400}
+  .pill.ok{color:var(--ok);border-color:rgba(16,185,129,.4)}
+  .nav{display:flex;gap:8px;align-items:center}
+  a{color:#c4b5fd}
+  .nav a{text-decoration:none;font-size:14px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);color:var(--text)}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:8px 14px}
+  button:hover{border-color:#4a4d58}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;font-weight:600}
+  main{flex:1;max-width:1100px;width:100%;margin:0 auto;padding:22px;display:grid;grid-template-columns:1fr 1fr;gap:22px;min-height:0}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;min-height:0}
+  h2{margin:0 0 12px;font-size:16px}
+
+  /* Call panel */
+  .call{align-items:center;justify-content:center;text-align:center;gap:18px;min-height:460px}
+  .who{font-size:22px;font-weight:700}
+  .state{color:var(--muted);min-height:24px}
+  .orbWrap{width:220px;height:220px;display:flex;align-items:center;justify-content:center}
+  .orb{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c4b5fd,var(--accent) 45%,var(--accent2));box-shadow:0 0 0 0 rgba(139,92,246,.5);transition:transform .08s linear,filter .3s;display:flex;align-items:center;justify-content:center;font-size:54px;cursor:pointer;user-select:none}
+  .orb.off{filter:grayscale(1) brightness(.6)}
+  .orb.thinking{animation:think 1.2s ease-in-out infinite}
+  .orb.speaking{animation:talk .6s ease-in-out infinite alternate}
+  @keyframes think{0%,100%{transform:scale(.92);opacity:.7}50%{transform:scale(1);opacity:1}}
+  @keyframes talk{from{box-shadow:0 0 0 0 rgba(236,72,153,.5)}to{box-shadow:0 0 0 26px rgba(236,72,153,0)}}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .round{width:64px;height:64px;border-radius:50%;font-size:24px;padding:0;display:flex;align-items:center;justify-content:center}
+  .round.green{background:var(--ok);border:none}
+  .round.red{background:var(--err);border:none}
+  .round.on{background:#3f3f46}
+  .ctlLabel{font-size:12px;color:var(--muted);margin-top:4px}
+  .ctl{display:flex;flex-direction:column;align-items:center}
+  .hint{font-size:12px;color:var(--muted)}
+  .err{color:#fca5a5;font-size:13px;min-height:18px;max-width:420px}
+
+  /* Transcript */
+  .log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px;min-height:200px;max-height:62vh}
+  .msg{max-width:85%;padding:9px 13px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(236,72,153,.35))}
+  .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+  .msg.sys{align-self:center;color:var(--muted);font-size:12px;background:none}
+  .empty{color:var(--muted);text-align:center;margin:auto;padding:30px 10px}
+  .typeRow{display:flex;gap:8px;margin-top:12px}
+  .typeRow input{flex:1}
+
+  /* Forms / modal */
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px}
+  textarea,input[type=text],input[type=password],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+  textarea:focus,input:focus,select:focus{outline:none;border-color:var(--accent)}
+  textarea{resize:vertical;min-height:90px}
+  .check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:14px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+  .modal.show{display:flex}
+  .modal .card{width:100%;max-width:500px;max-height:92vh;overflow-y:auto;display:block}
+  .status{margin-top:12px;font-size:13px;min-height:20px}
+  .status.err{color:#fca5a5}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><div class="logo">📞</div> Tahar AI Call <span id="keyPill" class="pill">No API key</span></div>
+  <div class="nav">
+    <a href="index.html">🎬 Video Studio</a>
+    <button id="openSettings">⚙️ Settings</button>
+  </div>
+</header>
+
+<main>
+  <!-- CALL -->
+  <section class="card call">
+    <div class="who" id="aiName">Lina</div>
+    <div class="state" id="state">Press the green button to start the call</div>
+    <div class="orbWrap"><div class="orb off" id="orb" title="Tap to interrupt">🙂</div></div>
+    <div class="controls">
+      <div class="ctl"><button class="round green" id="callBtn" title="Start call">📞</button><div class="ctlLabel" id="callLabel">Call</div></div>
+      <div class="ctl"><button class="round" id="muteBtn" title="Mute microphone" disabled>🎙️</button><div class="ctlLabel" id="muteLabel">Mute</div></div>
+      <div class="ctl"><button class="round" id="stopBtn" title="Interrupt" disabled>✋</button><div class="ctlLabel">Interrupt</div></div>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="hint">Talk normally, then pause — it answers when you stop speaking.<br>Use headphones for the best result. Works in Chrome, Edge and Safari.</div>
+  </section>
+
+  <!-- TRANSCRIPT -->
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">Conversation</h2>
+      <button id="newChat" style="font-size:13px;padding:5px 10px">🗑 New conversation</button>
+    </div>
+    <div class="log" id="log"></div>
+    <form class="typeRow" id="typeForm">
+      <input type="text" id="typeInput" placeholder="…or type a message" autocomplete="off">
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </section>
+</main>
+
+<!-- SETTINGS -->
+<div class="modal" id="settingsModal">
+  <div class="card">
+    <h2>Settings</h2>
+
+    <label for="apiKey">Aliyun Model Studio (百炼) API key</label>
+    <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <div class="hint">Same key as Video Studio — saved only in this browser, never on GitHub.
+      Get one at <a href="https://bailian.console.aliyun.com/?tab=model#/api-key" target="_blank" rel="noopener">bailian.console.aliyun.com</a>.</div>
+
+    <label for="region">Region of your API key</label>
+    <select id="region">
+      <option value="https://dashscope.aliyuncs.com">China (Beijing) — most common</option>
+      <option value="https://dashscope-intl.aliyuncs.com">Singapore (international)</option>
+    </select>
+
+    <label for="aiNameInput">AI's name</label>
+    <input type="text" id="aiNameInput" placeholder="Lina">
+
+    <label for="persona">Personality (how the AI should behave)</label>
+    <textarea id="persona"></textarea>
+    <button type="button" id="resetPersona" style="font-size:12px;padding:4px 9px;margin-top:6px">Reset to default</button>
+
+    <div class="row">
+      <div>
+        <label for="model">AI model</label>
+        <select id="model">
+          <option value="qwen3-omni-flash">Qwen3 Omni Flash — newest</option>
+          <option value="qwen-omni-turbo">Qwen Omni Turbo — older</option>
+        </select>
+      </div>
+      <div>
+        <label for="voice">Voice</label>
+        <select id="voice">
+          <option value="Cherry">Cherry (woman)</option>
+          <option value="Ethan">Ethan (man)</option>
+          <option value="Chelsie">Chelsie (woman)</option>
+          <option value="Serena">Serena (woman)</option>
+        </select>
+      </div>
+    </div>
+    <div class="hint">If you get a voice error, choose Cherry or Ethan — they work with both models.</div>
+
+    <label for="silence">Wait before answering: <span id="silenceLabel">0.9</span> s of silence</label>
+    <input type="range" id="silence" min="0.5" max="2.5" step="0.1" value="0.9" style="width:100%">
+    <div class="hint">Increase it if the AI interrupts you while you are still thinking.</div>
+
+    <details>
+      <summary>Advanced (only if calls fail to connect)</summary>
+      <label class="check"><input type="checkbox" id="useRelay"> Send requests through a relay</label>
+      <div class="hint">Only needed if the browser blocks direct calls to Aliyun. A relay is a third-party service that can see your API key, so use it only for testing.</div>
+      <label for="relayUrl">Relay address</label>
+      <input type="text" id="relayUrl" placeholder="https://corsproxy.io/?url=">
+      <label for="customBase">Custom API address (optional)</label>
+      <input type="text" id="customBase" placeholder="https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com">
+    </details>
+
+    <div class="status" id="settingsStatus"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
+      <button id="closeSettings">Cancel</button>
+      <button class="primary" id="saveSettings">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Storage (shared with Video Studio where it makes sense) ----------
+  const LS = {
+    get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } },
+    set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} },
+    del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  };
+  const K = {
+    key:"tvs_api_key", region:"tvs_region", relay:"tvs_use_relay", relayUrl:"tvs_relay_url", base:"tvs_custom_base",
+    name:"tac_name", persona:"tac_persona", model:"tac_model", voice:"tac_voice", silence:"tac_silence", log:"tac_log"
+  };
+  const DEFAULT_RELAY = "https://corsproxy.io/?url=";
+  const DEFAULT_NAME = "Lina";
+  const DEFAULT_PERSONA =
+    "You are {name}, a warm, friendly person talking with the user on a phone call. " +
+    "Speak naturally like a real human friend: short sentences, casual tone, a bit of humour when it fits. " +
+    "Keep each answer brief (usually 1–3 sentences) unless the user asks for detail, and ask a question back sometimes to keep the conversation going. " +
+    "Always reply in the same language the user is speaking. Never use lists, emojis, markdown or symbols, because your words are spoken aloud.";
+
+  const MAX_AUDIO_TURNS = 4;      // how many recent voice messages are re-sent as audio
+  const MIN_SPEECH_MS = 350;
+  const MAX_SPEECH_MS = 30000;
+  const OUT_RATE = 24000;         // Qwen-Omni returns 24 kHz 16-bit mono PCM
+
+  // ---------- DOM ----------
+  const $ = id => document.getElementById(id);
+  const el = {
+    keyPill:$("keyPill"), aiName:$("aiName"), state:$("state"), orb:$("orb"), err:$("err"),
+    callBtn:$("callBtn"), callLabel:$("callLabel"), muteBtn:$("muteBtn"), muteLabel:$("muteLabel"), stopBtn:$("stopBtn"),
+    log:$("log"), newChat:$("newChat"), typeForm:$("typeForm"), typeInput:$("typeInput"),
+    modal:$("settingsModal"), open:$("openSettings"), close:$("closeSettings"), save:$("saveSettings"),
+    apiKey:$("apiKey"), region:$("region"), aiNameInput:$("aiNameInput"), persona:$("persona"), resetPersona:$("resetPersona"),
+    model:$("model"), voice:$("voice"), silence:$("silence"), silenceLabel:$("silenceLabel"),
+    useRelay:$("useRelay"), relayUrl:$("relayUrl"), customBase:$("customBase"), settingsStatus:$("settingsStatus")
+  };
+
+  // ---------- Settings ----------
+  const apiKey = () => LS.get(K.key, "");
+  const aiName = () => (LS.get(K.name, "") || DEFAULT_NAME).trim();
+  function baseUrl(){
+    const custom = (LS.get(K.base, "") || "").trim().replace(/\/+$/,"");
+    return custom || LS.get(K.region, "https://dashscope.aliyuncs.com");
+  }
+  function wrapUrl(url){
+    if (LS.get(K.relay, "0") !== "1") return url;
+    return LS.get(K.relayUrl, DEFAULT_RELAY) + encodeURIComponent(url);
+  }
+  function refreshHeader(){
+    const has = !!apiKey();
+    el.keyPill.textContent = has ? "API key saved" : "No API key";
+    el.keyPill.className = "pill" + (has ? " ok" : "");
+    el.aiName.textContent = aiName();
+  }
+  function openSettings(){
+    el.apiKey.value = apiKey();
+    el.region.value = LS.get(K.region, "https://dashscope.aliyuncs.com");
+    el.aiNameInput.value = LS.get(K.name, DEFAULT_NAME);
+    el.persona.value = LS.get(K.persona, DEFAULT_PERSONA);
+    el.model.value = LS.get(K.model, "qwen3-omni-flash");
+    el.voice.value = LS.get(K.voice, "Cherry");
+    el.silence.value = LS.get(K.silence, "0.9"); el.silenceLabel.textContent = el.silence.value;
+    el.useRelay.checked = LS.get(K.relay, "0") === "1";
+    el.relayUrl.value = LS.get(K.relayUrl, DEFAULT_RELAY);
+    el.customBase.value = LS.get(K.base, "");
+    el.settingsStatus.textContent = "";
+    el.modal.classList.add("show");
+  }
+  el.open.onclick = openSettings;
+  el.close.onclick = () => el.modal.classList.remove("show");
+  el.modal.addEventListener("click", e => { if (e.target === el.modal) el.modal.classList.remove("show"); });
+  el.silence.oninput = () => { el.silenceLabel.textContent = el.silence.value; };
+  el.resetPersona.onclick = () => { el.persona.value = DEFAULT_PERSONA; };
+  el.save.onclick = () => {
+    const k = el.apiKey.value.trim();
+    if (k && !k.startsWith("sk-")) {
+      el.settingsStatus.textContent = "That doesn't look like an Aliyun key (it should start with sk-).";
+      el.settingsStatus.className = "status err"; return;
+    }
+    if (k) LS.set(K.key, k); else LS.del(K.key);
+    LS.set(K.region, el.region.value);
+    LS.set(K.name, el.aiNameInput.value.trim() || DEFAULT_NAME);
+    LS.set(K.persona, el.persona.value.trim() || DEFAULT_PERSONA);
+    LS.set(K.model, el.model.value);
+    LS.set(K.voice, el.voice.value);
+    LS.set(K.silence, el.silence.value);
+    LS.set(K.relay, el.useRelay.checked ? "1" : "0");
+    LS.set(K.relayUrl, el.relayUrl.value.trim() || DEFAULT_RELAY);
+    LS.set(K.base, el.customBase.value.trim());
+    refreshHeader();
+    el.modal.classList.remove("show");
+  };
+
+  // ---------- Conversation ----------
+  // history: {role:"user"|"assistant", text?:string, audio?:base64wav, seconds?:number}
+  let history = [];
+  let logItems = loadLog();   // what is shown (text only, survives reload)
+  function loadLog(){ try{ return JSON.parse(LS.get(K.log, "[]")) || []; }catch(e){ return []; } }
+  function saveLog(){ LS.set(K.log, JSON.stringify(logItems.slice(-200))); }
+  // Rebuild text-only history from the saved log so the AI remembers after a reload
+  history = logItems.filter(m => m.role !== "sys").map(m => ({ role:m.role, text:m.text }));
+
+  function renderLog(){
+    if (!logItems.length) {
+      el.log.innerHTML = `<div class="empty">No conversation yet.<br>Start a call and say hello 👋</div>`;
+      return;
+    }
+    el.log.innerHTML = "";
+    logItems.forEach(m => el.log.appendChild(bubble(m)));
+    el.log.scrollTop = el.log.scrollHeight;
+  }
+  function bubble(m){
+    const d = document.createElement("div");
+    d.className = "msg " + (m.role === "user" ? "user" : m.role === "assistant" ? "ai" : "sys");
+    d.textContent = m.text;
+    return d;
+  }
+  function addLog(role, text){
+    if (!logItems.length) el.log.innerHTML = "";
+    const m = { role, text };
+    logItems.push(m); saveLog();
+    const node = bubble(m);
+    el.log.appendChild(node); el.log.scrollTop = el.log.scrollHeight;
+    return { m, node };
+  }
+  el.newChat.onclick = () => {
+    if (logItems.length && !confirm("Start a new conversation? The AI will forget this one.")) return;
+    interrupt(); history = []; logItems = []; saveLog(); renderLog();
+  };
+
+  // ---------- Audio engine ----------
+  let ctx = null, micStream = null, micSrc = null, proc = null, sink = null;
+  let inCall = false, muted = false, state = "off";
+  let floor = 0.01, calibFrames = 0;
+  let capturing = false, loud = 0, preroll = [], chunks = [], speechMs = 0, silentMs = 0, totalMs = 0;
+
+  function ensureCtx(){
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+
+  function setState(s){
+    state = s;
+    const name = aiName();
+    const text = {
+      off: "Press the green button to start the call",
+      listening: muted ? "Microphone muted" : "Listening… go ahead and talk",
+      hearing: "Hearing you…",
+      thinking: name + " is thinking…",
+      speaking: name + " is speaking — tap ✋ to interrupt"
+    }[s] || "";
+    el.state.textContent = text;
+    el.orb.className = "orb" + (s === "off" ? " off" : s === "thinking" ? " thinking" : s === "speaking" ? " speaking" : "");
+    if (s !== "hearing") el.orb.style.transform = "";
+    el.orb.textContent = s === "speaking" ? "😄" : s === "thinking" ? "🤔" : s === "hearing" ? "👂" : "🙂";
+    el.stopBtn.disabled = !(s === "thinking" || s === "speaking");
+  }
+  function showErr(t){ el.err.textContent = t || ""; }
+
+  async function startCall(){
+    showErr("");
+    if (!apiKey()) { showErr("Please add your API key first."); openSettings(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showErr("This browser can't use the microphone here. Open the page over https (e.g. GitHub Pages) in Chrome, Edge or Safari.");
+      return;
+    }
+    ensureCtx();
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 } });
+    } catch (e) {
+      showErr("Microphone permission was refused. Allow the microphone in the browser (🔒 icon next to the address), then try again.");
+      return;
+    }
+    micSrc = ctx.createMediaStreamSource(micStream);
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+    sink = ctx.createGain(); sink.gain.value = 0;
+    micSrc.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+    proc.onaudioprocess = e => onFrame(new Float32Array(e.inputBuffer.getChannelData(0)));
+    floor = 0.01; calibFrames = 0; resetCapture();
+    inCall = true; muted = false;
+    el.callBtn.className = "round red"; el.callBtn.textContent = "📵"; el.callLabel.textContent = "Hang up";
+    el.muteBtn.disabled = false; updateMute();
+    if (!logItems.length || logItems[logItems.length-1].text !== "Call started") addLog("sys", "Call started");
+    setState("listening");
+  }
+  function endCall(){
+    interrupt();
+    inCall = false;
+    try { proc && proc.disconnect(); micSrc && micSrc.disconnect(); sink && sink.disconnect(); } catch(e){}
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micStream = micSrc = proc = sink = null;
+    resetCapture();
+    el.callBtn.className = "round green"; el.callBtn.textContent = "📞"; el.callLabel.textContent = "Call";
+    el.muteBtn.disabled = true; muted = false; updateMute();
+    addLog("sys", "Call ended");
+    setState("off");
+  }
+  el.callBtn.onclick = () => inCall ? endCall() : startCall();
+
+  function updateMute(){
+    el.muteBtn.className = "round" + (muted ? " on" : "");
+    el.muteBtn.textContent = muted ? "🔇" : "🎙️";
+    el.muteLabel.textContent = muted ? "Unmute" : "Mute";
+    if (state === "listening") setState("listening");
+  }
+  el.muteBtn.onclick = () => { muted = !muted; if (muted) resetCapture(); updateMute(); };
+  el.stopBtn.onclick = () => interrupt();
+  el.orb.onclick = () => { if (state === "speaking" || state === "thinking") interrupt(); else if (!inCall) startCall(); };
+
+  function resetCapture(){ capturing = false; loud = 0; preroll = []; chunks = []; speechMs = silentMs = totalMs = 0; }
+
+  // Simple voice-activity detection on each ~85 ms frame
+  function onFrame(f){
+    let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i]*f[i];
+    const rms = Math.sqrt(sum / f.length);
+    const frameMs = f.length / ctx.sampleRate * 1000;
+
+    if (calibFrames < 8) { floor = calibFrames ? (floor*calibFrames + rms)/(calibFrames+1) : rms; calibFrames++; return; }
+    if (!inCall || muted || (state !== "listening" && state !== "hearing")) return;
+
+    const thr = Math.max(0.012, floor * 3);
+    if (!capturing) {
+      preroll.push(f); if (preroll.length > 4) preroll.shift();
+      if (rms > thr) {
+        if (++loud >= 2) { capturing = true; chunks = preroll.slice(); preroll = []; speechMs = loud*frameMs; silentMs = 0; totalMs = chunks.length*frameMs; setState("hearing"); }
+      } else {
+        loud = 0;
+        floor = floor*0.95 + rms*0.05;   // adapt to room noise
+      }
+      return;
+    }
+    chunks.push(f); totalMs += frameMs;
+    el.orb.style.transform = "scale(" + Math.min(1.25, 1 + rms*4).toFixed(3) + ")";
+    if (rms > thr * 0.6) { silentMs = 0; speechMs += frameMs; } else silentMs += frameMs;
+    const silenceLimit = parseFloat(LS.get(K.silence, "0.9")) * 1000;
+    if (silentMs >= silenceLimit || totalMs >= MAX_SPEECH_MS) {
+      const got = chunks; const spoke = speechMs;
+      resetCapture();
+      if (spoke < MIN_SPEECH_MS) { setState("listening"); return; }
+      const wav = encodeWav(got, ctx.sampleRate, 16000);
+      sendTurn({ role:"user", audio: wav.b64, seconds: wav.seconds });
+    }
+  }
+
+  // Float32 frames -> 16 kHz 16-bit mono WAV (base64)
+  function encodeWav(frames, inRate, outRate){
+    let len = 0; frames.forEach(f => len += f.length);
+    const all = new Float32Array(len); let o = 0; frames.forEach(f => { all.set(f, o); o += f.length; });
+    const ratio = inRate / outRate, outLen = Math.floor(len / ratio);
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i*ratio), end = Math.min(len, Math.floor((i+1)*ratio));
+      let s = 0, n = 0; for (let j = start; j < end; j++) { s += all[j]; n++; }
+      const v = Math.max(-1, Math.min(1, n ? s/n : 0));
+      pcm[i] = v < 0 ? v*0x8000 : v*0x7FFF;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length*2), dv = new DataView(buf);
+    const w = (p, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(p+i, s.charCodeAt(i)); };
+    w(0,"RIFF"); dv.setUint32(4, 36 + pcm.length*2, true); w(8,"WAVE"); w(12,"fmt ");
+    dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+    dv.setUint32(24,outRate,true); dv.setUint32(28,outRate*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+    w(36,"data"); dv.setUint32(40, pcm.length*2, true);
+    new Int16Array(buf, 44).set(pcm);
+    const bytes = new Uint8Array(buf); let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i+0x8000));
+    return { b64: btoa(bin), seconds: pcm.length / outRate };
+  }
+
+  // ---------- Playback of streamed 24 kHz PCM ----------
+  let playHead = 0, sources = new Set(), carry = null, streamDone = true;
+  function playPcm(b64){
+    ensureCtx();
+    let bin = atob(b64);
+    if (carry !== null) { bin = carry + bin; carry = null; }
+    if (bin.length % 2) { carry = bin[bin.length-1]; bin = bin.slice(0, -1); }
+    const n = bin.length >> 1; if (!n) return;
+    const buf = ctx.createBuffer(1, n, OUT_RATE), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1) << 8);
+      if (v >= 32768) v -= 65536;
+      ch[i] = v / 32768;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    const t = Math.max(ctx.currentTime + 0.06, playHead);
+    src.start(t); playHead = t + buf.duration;
+    sources.add(src);
+    src.onended = () => { sources.delete(src); maybeFinished(); };
+    if (state !== "speaking") setState("speaking");
+  }
+  function maybeFinished(){
+    if (streamDone && sources.size === 0 && (state === "speaking" || state === "thinking")) {
+      playHead = 0; resetCapture();
+      setState(inCall ? "listening" : "off");
+    }
+  }
+
+  // ---------- Talking to Aliyun (Qwen-Omni, OpenAI-compatible mode) ----------
+  let controller = null;
+  function interrupt(){
+    if (controller) { controller.abort(); controller = null; }
+    sources.forEach(s => { try { s.stop(); } catch(e){} });
+    sources.clear(); playHead = 0; carry = null; streamDone = true;
+    resetCapture();
+    if (state === "speaking" || state === "thinking") setState(inCall ? "listening" : "off");
+  }
+
+  function buildMessages(){
+    const sys = (LS.get(K.persona, DEFAULT_PERSONA) || DEFAULT_PERSONA).replace(/\{name\}/g, aiName());
+    const msgs = [{ role:"system", content:[{ type:"text", text: sys }] }];
+    let audioLeft = MAX_AUDIO_TURNS;
+    const recent = history.slice(-30);
+    // Walk backwards so only the latest voice messages are sent as audio
+    const out = [];
+    for (let i = recent.length - 1; i >= 0; i--) {
+      const h = recent[i];
+      if (h.role === "assistant") { if (h.text) out.push({ role:"assistant", content:[{ type:"text", text:h.text }] }); continue; }
+      if (h.audio && audioLeft > 0) {
+        audioLeft--;
+        out.push({ role:"user", content:[{ type:"input_audio", input_audio:{ data:"data:;base64," + h.audio, format:"wav" } }] });
+      } else {
+        out.push({ role:"user", content:[{ type:"text", text: h.text || "(an earlier spoken message)" }] });
+      }
+    }
+    return msgs.concat(out.reverse());
+  }
+
+  async function sendTurn(turn){
+    if (!apiKey()) { showErr("Please add your API key first."); openSettings(); return; }
+    showErr("");
+    interrupt();
+    history.push(turn);
+    addLog("user", turn.audio ? "🎤 You spoke (" + turn.seconds.toFixed(1) + " s)" : turn.text);
+    setState("thinking");
+    streamDone = false;
+    const myCtl = controller = new AbortController();
+    let reply = "", shown = null;
+
+    const body = {
+      model: LS.get(K.model, "qwen3-omni-flash"),
+      messages: buildMessages(),
+      modalities: ["text", "audio"],
+      audio: { voice: LS.get(K.voice, "Cherry"), format: "wav" },
+      stream: true,
+      stream_options: { include_usage: true }
+    };
+
+    try {
+      let res;
+      try {
+        res = await fetch(wrapUrl(baseUrl() + "/compatible-mode/v1/chat/completions"), {
+          method: "POST", signal: myCtl.signal,
+          headers: { "Authorization": "Bearer " + apiKey(), "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+      } catch (e) {
+        if (e.name === "AbortError") throw e;
+        throw new Error(BLOCKED_MSG);
+      }
+      if (!res.ok) {
+        const t = await res.text(); let d = null; try { d = JSON.parse(t); } catch(e){}
+        const er = d && (d.error || d);
+        throw new Error(friendlyError(res.status, er && (er.code || er.type), (er && er.message) || t.slice(0,200)));
+      }
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream:true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl+1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          let j; try { j = JSON.parse(data); } catch(e){ continue; }
+          if (j.error) throw new Error(friendlyError(0, j.error.code, j.error.message));
+          const delta = j.choices && j.choices[0] && j.choices[0].delta;
+          if (!delta) continue;
+          let piece = delta.content || "";
+          if (Array.isArray(piece)) piece = piece.map(p => p.text || "").join("");
+          if (delta.audio) {
+            if (delta.audio.transcript) piece += delta.audio.transcript;
+            if (delta.audio.data) playPcm(delta.audio.data);
+          }
+          if (piece) {
+            reply += piece;
+            if (!shown) shown = addLog("assistant", reply);
+            else { shown.m.text = reply; shown.node.textContent = reply; el.log.scrollTop = el.log.scrollHeight; }
+          }
+        }
+      }
+      if (myCtl !== controller) return;      // interrupted meanwhile
+      controller = null;
+      if (shown) saveLog();
+      history.push({ role:"assistant", text: reply });
+      streamDone = true;
+      if (!reply && sources.size === 0) addLog("sys", "(no answer)");
+      maybeFinished();
+    } catch (e) {
+      if (myCtl === controller) controller = null;
+      if (e.name === "AbortError") {
+        // User interrupted: keep whatever was said so far so the AI knows where it stopped
+        if (reply) { history.push({ role:"assistant", text: reply + " …" }); saveLog(); }
+        return;
+      }
+      if (reply) history.push({ role:"assistant", text: reply });
+      else history.pop();                   // drop the failed user turn
+      streamDone = true;
+      sources.forEach(s => { try { s.stop(); } catch(_){} }); sources.clear(); playHead = 0;
+      showErr(e.message);
+      addLog("sys", "⚠️ " + e.message);
+      setState(inCall ? "listening" : "off");
+    }
+  }
+
+  const BLOCKED_MSG = "The browser couldn't reach Aliyun directly. Open Settings → Advanced and tick \"Send requests through a relay\", then try again.";
+  function friendlyError(status, code, msg){
+    const c = String(code || ""), m = String(msg || "");
+    if (status === 401 || /InvalidApiKey|invalid_api_key/i.test(c)) return "Your API key was rejected. Open Settings and check the key, and that the region matches it.";
+    if (/Arrearage|InsufficientBalance|Overdue/i.test(c + m)) return "Your Aliyun account has no balance for this. Top up in the Aliyun console, then try again.";
+    if (/voice/i.test(m) && /invalid|support|not/i.test(m)) return "This voice doesn't work with this model. Open Settings and choose Cherry or Ethan.";
+    if (status === 404 || /model_not_found|AccessDenied|not.*(open|activat|exist)/i.test(c + " " + m)) return "This model isn't enabled for your account or region. Try the other model in Settings, or enable it in the Model Studio (百炼) console. (" + (m || c) + ")";
+    if (status === 429 || /Throttl|RateQuota|rate_limit/i.test(c)) return "Too many requests right now. Wait a minute and try again.";
+    if (/DataInspection|data_inspection/i.test(c + m)) return "Aliyun's content filter blocked this. Try saying it differently.";
+    return "Aliyun returned an error" + (c ? " (" + c + ")" : "") + ": " + (m || ("HTTP " + status));
+  }
+
+  // Typed messages
+  el.typeForm.onsubmit = e => {
+    e.preventDefault();
+    const t = el.typeInput.value.trim(); if (!t) return;
+    el.typeInput.value = "";
+    ensureCtx();
+    sendTurn({ role:"user", text: t });
+  };
+
+  // ---------- Start ----------
+  refreshHeader(); renderLog(); setState("off");
+  if (!apiKey()) setTimeout(openSettings, 400);
+})();
+</script>
+</body>
+</html>
