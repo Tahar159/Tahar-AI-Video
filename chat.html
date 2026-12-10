@@ -98,7 +98,7 @@
       <div class="ctl"><button class="round" id="stopBtn" title="Interrupt" disabled>✋</button><div class="ctlLabel">Interrupt</div></div>
     </div>
     <div class="err" id="err"></div>
-    <div class="hint">Talk normally, then pause — it answers when you stop speaking.<br>Use headphones for the best result. Works in Chrome, Edge and Safari.</div>
+    <div class="hint">Talk normally, then pause — it answers when you stop speaking.<br>Start talking while it speaks and it stops to listen to you.<br>Headphones work best. Works in Chrome, Edge and Safari.</div>
   </section>
 
   <!-- TRANSCRIPT -->
@@ -162,6 +162,11 @@
     <input type="range" id="silence" min="0.5" max="2.5" step="0.1" value="0.9" style="width:100%">
     <div class="hint">Increase it if the AI interrupts you while you are still thinking.</div>
 
+    <label class="check"><input type="checkbox" id="bargeIn"> Stop talking when I start talking</label>
+    <label for="bargeSens">Interrupt sensitivity: <span id="bargeSensLabel">Normal</span></label>
+    <input type="range" id="bargeSens" min="1" max="5" step="1" value="3" style="width:100%">
+    <div class="hint">If the AI stops by itself without you speaking (it hears its own voice), lower this or use headphones. If it doesn't stop when you talk, raise it.</div>
+
     <details>
       <summary>Advanced (only if calls fail to connect)</summary>
       <label class="check"><input type="checkbox" id="useRelay"> Send requests through a relay</label>
@@ -192,7 +197,8 @@
   };
   const K = {
     key:"tvs_api_key", region:"tvs_region", relay:"tvs_use_relay", relayUrl:"tvs_relay_url", base:"tvs_custom_base",
-    name:"tac_name", persona:"tac_persona", model:"tac_model", voice:"tac_voice", silence:"tac_silence", log:"tac_log"
+    name:"tac_name", persona:"tac_persona", model:"tac_model", voice:"tac_voice", silence:"tac_silence", log:"tac_log",
+    barge:"tac_barge", bargeSens:"tac_barge_sens"
   };
   const DEFAULT_RELAY = "https://corsproxy.io/?url=";
   const DEFAULT_NAME = "Lina";
@@ -216,11 +222,13 @@
     modal:$("settingsModal"), open:$("openSettings"), close:$("closeSettings"), save:$("saveSettings"),
     apiKey:$("apiKey"), region:$("region"), aiNameInput:$("aiNameInput"), persona:$("persona"), resetPersona:$("resetPersona"),
     model:$("model"), voice:$("voice"), silence:$("silence"), silenceLabel:$("silenceLabel"),
+    bargeIn:$("bargeIn"), bargeSens:$("bargeSens"), bargeSensLabel:$("bargeSensLabel"),
     useRelay:$("useRelay"), relayUrl:$("relayUrl"), customBase:$("customBase"), settingsStatus:$("settingsStatus")
   };
 
   // ---------- Settings ----------
   const apiKey = () => LS.get(K.key, "");
+  const bargeOn = () => LS.get(K.barge, "1") === "1";
   const aiName = () => (LS.get(K.name, "") || DEFAULT_NAME).trim();
   function baseUrl(){
     const custom = (LS.get(K.base, "") || "").trim().replace(/\/+$/,"");
@@ -244,6 +252,8 @@
     el.model.value = LS.get(K.model, "qwen3-omni-flash");
     el.voice.value = LS.get(K.voice, "Cherry");
     el.silence.value = LS.get(K.silence, "0.9"); el.silenceLabel.textContent = el.silence.value;
+    el.bargeIn.checked = bargeOn();
+    el.bargeSens.value = LS.get(K.bargeSens, "3"); showSens();
     el.useRelay.checked = LS.get(K.relay, "0") === "1";
     el.relayUrl.value = LS.get(K.relayUrl, DEFAULT_RELAY);
     el.customBase.value = LS.get(K.base, "");
@@ -254,6 +264,9 @@
   el.close.onclick = () => el.modal.classList.remove("show");
   el.modal.addEventListener("click", e => { if (e.target === el.modal) el.modal.classList.remove("show"); });
   el.silence.oninput = () => { el.silenceLabel.textContent = el.silence.value; };
+  const SENS_NAMES = ["", "Very low", "Low", "Normal", "High", "Very high"];
+  function showSens(){ el.bargeSensLabel.textContent = SENS_NAMES[+el.bargeSens.value] || "Normal"; }
+  el.bargeSens.oninput = showSens;
   el.resetPersona.onclick = () => { el.persona.value = DEFAULT_PERSONA; };
   el.save.onclick = () => {
     const k = el.apiKey.value.trim();
@@ -268,6 +281,8 @@
     LS.set(K.model, el.model.value);
     LS.set(K.voice, el.voice.value);
     LS.set(K.silence, el.silence.value);
+    LS.set(K.barge, el.bargeIn.checked ? "1" : "0");
+    LS.set(K.bargeSens, el.bargeSens.value);
     LS.set(K.relay, el.useRelay.checked ? "1" : "0");
     LS.set(K.relayUrl, el.relayUrl.value.trim() || DEFAULT_RELAY);
     LS.set(K.base, el.customBase.value.trim());
@@ -401,9 +416,15 @@
     const frameMs = f.length / ctx.sampleRate * 1000;
 
     if (calibFrames < 8) { floor = calibFrames ? (floor*calibFrames + rms)/(calibFrames+1) : rms; calibFrames++; return; }
-    if (!inCall || muted || (state !== "listening" && state !== "hearing")) return;
+    if (!inCall || muted) return;
 
     const thr = Math.max(0.012, floor * 3);
+    if (state === "speaking" || state === "thinking") {
+      if (bargeOn()) bargeCheck(f, rms, thr, frameMs);
+      return;
+    }
+    if (state !== "listening" && state !== "hearing") return;
+    if (ctx.currentTime < listenAfter) return;   // let the AI's last words fade out of the room
     if (!capturing) {
       preroll.push(f); if (preroll.length > 4) preroll.shift();
       if (rms > thr) {
@@ -424,6 +445,35 @@
       if (spoke < MIN_SPEECH_MS) { setState("listening"); return; }
       const wav = encodeWav(got, ctx.sampleRate, 16000);
       sendTurn({ role:"user", audio: wav.b64, seconds: wav.seconds });
+    }
+  }
+
+  // ---------- Barge-in: you talk while the AI talks -> it stops and listens ----------
+  // The mic also hears the AI's own voice from the speakers (echo). We learn how loud
+  // that echo is while it talks, and only react to sound clearly louder than it.
+  let echoPeak = 0, speakStartedAt = 0, bargeLoud = 0, bargeFrames = [], listenAfter = 0;
+  function bargeCheck(f, rms, thr, frameMs){
+    bargeFrames.push(f); if (bargeFrames.length > 6) bargeFrames.shift();
+    const sens = parseInt(LS.get(K.bargeSens, "3"), 10) || 3;
+    const echoMult = [0, 3.0, 2.4, 1.9, 1.5, 1.25][sens];
+    const needFrames = sens <= 2 ? 4 : sens >= 5 ? 2 : 3;
+    let need = thr;
+    if (state === "speaking") {
+      const since = ctx.currentTime - speakStartedAt;
+      if (since < 0.35) { echoPeak = Math.max(echoPeak, rms); bargeLoud = 0; return; }  // learn echo level first
+      need = Math.max(thr * 1.5, echoPeak * echoMult);
+    }
+    if (rms > need) {
+      if (++bargeLoud >= needFrames) {
+        const pre = bargeFrames.slice();
+        interrupt();
+        capturing = true; chunks = pre; speechMs = bargeLoud * frameMs; silentMs = 0;
+        totalMs = pre.length * frameMs; bargeLoud = 0; bargeFrames = [];
+        setState("hearing");
+      }
+    } else {
+      bargeLoud = 0;
+      if (state === "speaking") echoPeak = Math.max(echoPeak * 0.995, rms);
     }
   }
 
@@ -468,21 +518,51 @@
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
     const t = Math.max(ctx.currentTime + 0.06, playHead);
     src.start(t); playHead = t + buf.duration;
+    if (cur && cur.firstStart == null) cur.firstStart = t;
     sources.add(src);
     src.onended = () => { sources.delete(src); maybeFinished(); };
-    if (state !== "speaking") setState("speaking");
+    if (state !== "speaking") {
+      speakStartedAt = t; echoPeak *= 0.5; bargeLoud = 0; bargeFrames = [];
+      setState("speaking");
+    }
   }
   function maybeFinished(){
     if (streamDone && sources.size === 0 && (state === "speaking" || state === "thinking")) {
-      playHead = 0; resetCapture();
+      playHead = 0; resetCapture(); cur = null;
+      if (ctx) listenAfter = ctx.currentTime + 0.3;
       setState(inCall ? "listening" : "off");
     }
   }
 
   // ---------- Talking to Aliyun (Qwen-Omni, OpenAI-compatible mode) ----------
   let controller = null;
+  // The answer currently being given: {reply, shown, firstStart, histIndex}
+  let cur = null;
+  function cutAtWord(text, frac){
+    if (frac >= 0.98) return text;
+    let i = Math.round(text.length * frac);
+    while (i < text.length && !/[\s,.!?;:，。！？、]/.test(text[i])) i++;
+    return text.slice(0, i).trim();
+  }
   function interrupt(){
     if (controller) { controller.abort(); controller = null; }
+    if (cur && (state === "speaking" || state === "thinking")) {
+      // Remember only the part the user actually heard, so the AI knows where it was cut off
+      let heard = "";
+      if (cur.firstStart != null && ctx && playHead > cur.firstStart) {
+        const frac = Math.max(0, Math.min(1, (ctx.currentTime - cur.firstStart) / (playHead - cur.firstStart)));
+        heard = cutAtWord(cur.reply, frac);
+      }
+      const memo = heard ? heard + " … [the user interrupted you here]" : "[the user interrupted you before you said anything]";
+      if (cur.histIndex != null) history[cur.histIndex].text = memo;
+      else if (cur.reply || heard) history.push({ role:"assistant", text: memo });
+      if (cur.shown) {
+        cur.shown.m.text = heard ? heard + " —" : "(interrupted)";
+        cur.shown.node.textContent = cur.shown.m.text;
+        saveLog();
+      }
+    }
+    cur = null;
     sources.forEach(s => { try { s.stop(); } catch(e){} });
     sources.clear(); playHead = 0; carry = null; streamDone = true;
     resetCapture();
@@ -490,7 +570,8 @@
   }
 
   function buildMessages(){
-    const sys = (LS.get(K.persona, DEFAULT_PERSONA) || DEFAULT_PERSONA).replace(/\{name\}/g, aiName());
+    const sys = (LS.get(K.persona, DEFAULT_PERSONA) || DEFAULT_PERSONA).replace(/\{name\}/g, aiName()) +
+      " This is a live voice call. If the user interrupted you, don't repeat what you were saying; respond to what they just said, like a person would.";
     const msgs = [{ role:"system", content:[{ type:"text", text: sys }] }];
     let audioLeft = MAX_AUDIO_TURNS;
     const recent = history.slice(-30);
@@ -518,7 +599,7 @@
     setState("thinking");
     streamDone = false;
     const myCtl = controller = new AbortController();
-    let reply = "", shown = null;
+    const me = cur = { reply:"", shown:null, firstStart:null, histIndex:null };
 
     const body = {
       model: LS.get(K.model, "qwen3-omni-flash"),
@@ -554,6 +635,7 @@
         buf += dec.decode(value, { stream:true });
         let nl;
         while ((nl = buf.indexOf("\n")) >= 0) {
+          if (cur !== me) throw Object.assign(new Error("interrupted"), { name:"AbortError" });
           const line = buf.slice(0, nl).trim(); buf = buf.slice(nl+1);
           if (!line.startsWith("data:")) continue;
           const data = line.slice(5).trim();
@@ -569,28 +651,26 @@
             if (delta.audio.data) playPcm(delta.audio.data);
           }
           if (piece) {
-            reply += piece;
-            if (!shown) shown = addLog("assistant", reply);
-            else { shown.m.text = reply; shown.node.textContent = reply; el.log.scrollTop = el.log.scrollHeight; }
+            me.reply += piece;
+            if (!me.shown) me.shown = addLog("assistant", me.reply);
+            else { me.shown.m.text = me.reply; me.shown.node.textContent = me.reply; el.log.scrollTop = el.log.scrollHeight; }
           }
         }
       }
-      if (myCtl !== controller) return;      // interrupted meanwhile
+      if (myCtl !== controller || cur !== me) return;      // interrupted meanwhile
       controller = null;
-      if (shown) saveLog();
-      history.push({ role:"assistant", text: reply });
+      if (me.shown) saveLog();
+      history.push({ role:"assistant", text: me.reply });
+      me.histIndex = history.length - 1;
       streamDone = true;
-      if (!reply && sources.size === 0) addLog("sys", "(no answer)");
+      if (!me.reply && sources.size === 0) addLog("sys", "(no answer)");
       maybeFinished();
     } catch (e) {
       if (myCtl === controller) controller = null;
-      if (e.name === "AbortError") {
-        // User interrupted: keep whatever was said so far so the AI knows where it stopped
-        if (reply) { history.push({ role:"assistant", text: reply + " …" }); saveLog(); }
-        return;
-      }
-      if (reply) history.push({ role:"assistant", text: reply });
-      else history.pop();                   // drop the failed user turn
+      if (e.name === "AbortError" || cur !== me) return;   // interrupt() already saved what was heard
+      cur = null;
+      if (me.reply) history.push({ role:"assistant", text: me.reply });
+      else if (history[history.length-1] === turn) history.pop();   // drop the failed user turn
       streamDone = true;
       sources.forEach(s => { try { s.stop(); } catch(_){} }); sources.clear(); playHead = 0;
       showErr(e.message);
